@@ -1,10 +1,12 @@
 from fastapi import Depends, FastAPI
 
+from app import clientes
 from app.db import get_conn
 from app.errores import registrar_manejadores
 
 app = FastAPI(title="Ledgerly")
 registrar_manejadores(app)
+app.include_router(clientes.router)
 
 
 @app.get("/")
