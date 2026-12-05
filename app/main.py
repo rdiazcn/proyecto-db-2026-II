@@ -4,7 +4,7 @@ from psycopg2.extras import RealDictCursor
 from fastapi import FastAPI
 from pymongo import MongoClient
 
-app = FastAPI(title="FastAPI + Postgres + Mongo")
+app = FastAPI(title="Ledgerly")
 
 POSTGRES_URL = os.environ["POSTGRES_URL"]
 mongo_client = MongoClient(os.environ["MONGO_URL"])
