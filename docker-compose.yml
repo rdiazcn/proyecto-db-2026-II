@@ -6,11 +6,8 @@ services:
       - "8000:8000"
     environment:
       POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/appdb
-      MONGO_URL: mongodb://mongo:mongo@mongo:27017
     depends_on:
       postgres:
-        condition: service_healthy
-      mongo:
         condition: service_healthy
     volumes:
       - ./app:/code/app
@@ -33,21 +30,9 @@ services:
       timeout: 5s
       retries: 5
 
-  mongo:
-    image: mongo:7
-    container_name: mongo_db
-    restart: unless-stopped
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: mongo
-      MONGO_INITDB_ROOT_PASSWORD: mongo
-    ports:
-      - "27017:27017"
-    volumes:
-      - mongo_data:/data/db
-    healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
-      interval: 5s
-      timeout: 5s
+volumes:
+  postgres_data:
+
       retries: 5
 
 volumes:
