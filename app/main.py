@@ -1,15 +1,10 @@
-import os
-import psycopg2
-from psycopg2.extras import RealDictCursor
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+
+from app.db import get_conn
+from app.errores import registrar_manejadores
 
 app = FastAPI(title="Ledgerly")
-
-POSTGRES_URL = os.environ["POSTGRES_URL"]
-
-
-def get_pg_conn():
-    return psycopg2.connect(POSTGRES_URL)
+registrar_manejadores(app)
 
 
 @app.get("/")
@@ -18,7 +13,7 @@ def root():
 
 
 @app.get("/health/postgres")
-def health_postgres():
-    with get_pg_conn() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+def health_postgres(conn=Depends(get_conn)):
+    with conn, conn.cursor() as cur:
         cur.execute("SELECT version() AS version;")
         return cur.fetchone()
