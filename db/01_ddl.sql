@@ -123,3 +123,99 @@ CREATE TABLE producto (
     -- Si se elimina un proveedor, el producto se conserva sin proveedor (SET NULL)
     CONSTRAINT fk_producto_proveedor FOREIGN KEY (ruc_proveedor) REFERENCES proveedor(ruc) ON DELETE SET NULL
 );
+-- Índice GIN: acelera las búsquedas con @> y ? sobre especificaciones
+CREATE INDEX idx_producto_especificaciones ON producto USING GIN (especificaciones);
+-----------------------------------------------
+--tabla inventario
+CREATE TABLE inventario (
+    codigo_producto     VARCHAR(20) NOT NULL,
+    codigo_sucursal     INTEGER NOT NULL,
+    cantidad_disponible INTEGER NOT NULL DEFAULT 0 CHECK (cantidad_disponible >= 0),
+    stock_minimo        INTEGER NOT NULL DEFAULT 0 CHECK (stock_minimo >= 0),
+    CONSTRAINT pk_inventario PRIMARY KEY (codigo_producto, codigo_sucursal),
+    CONSTRAINT fk_inventario_producto
+        FOREIGN KEY (codigo_producto)
+        REFERENCES producto (codigo),
+    CONSTRAINT fk_inventario_sucursal 
+        FOREIGN KEY (codigo_sucursal) 
+        REFERENCES sucursal (codigo_sucursal) 
+        ON DELETE CASCADE
+);
+--tabla factura
+CREATE TABLE factura (
+    id_factura    SERIAL,
+    serie         VARCHAR(10) NOT NULL,
+    correlativo   INTEGER NOT NULL,
+    fecha_emision DATE NOT NULL DEFAULT CURRENT_DATE,
+    observacion   TEXT,
+    numero_documento VARCHAR(20) NOT NULL,
+    codigo_empleado  INTEGER NOT NULL,
+    codigo_sucursal  INTEGER NOT NULL,
+    codigo_estado    SMALLINT NOT NULL,
+    CONSTRAINT pk_factura PRIMARY KEY (id_factura),
+    CONSTRAINT uk_factura_numero UNIQUE (serie, correlativo),
+    CONSTRAINT ck_factura_correlativo CHECK (correlativo > 0),
+    CONSTRAINT fk_factura_cliente FOREIGN KEY (numero_documento) REFERENCES cliente (numero_documento),
+    CONSTRAINT fk_factura_empleado FOREIGN KEY (codigo_empleado) REFERENCES empleado (codigo_empleado),
+    CONSTRAINT fk_factura_sucursal FOREIGN KEY (codigo_sucursal) REFERENCES sucursal (codigo_sucursal),
+    CONSTRAINT fk_factura_estado FOREIGN KEY (codigo_estado) REFERENCES estado_factura (codigo_estado)
+);
+
+
+--tabla detalle_factura
+CREATE TABLE detalle_factura (
+    id_factura      INTEGER NOT NULL,
+    codigo_producto VARCHAR(20) NOT NULL,
+    cantidad        INTEGER NOT NULL CHECK (cantidad > 0),
+    precio_aplicado NUMERIC(10, 2) NOT NULL CHECK (precio_aplicado >= 0),
+    CONSTRAINT pk_detalle_factura PRIMARY KEY (id_factura, codigo_producto),
+    CONSTRAINT fk_detalle_factura 
+        FOREIGN KEY (id_factura) 
+        REFERENCES factura (id_factura) 
+        ON DELETE CASCADE,
+    CONSTRAINT fk_detalle_producto
+        FOREIGN KEY (codigo_producto)
+        REFERENCES producto (codigo)
+);
+--tabla nota_credito
+CREATE TABLE nota_credito (
+    id_nota_credito SERIAL,
+    numero          VARCHAR(20) NOT NULL,
+    fecha_emision   DATE NOT NULL DEFAULT CURRENT_DATE,
+    motivo          TEXT NOT NULL,
+    monto           NUMERIC(10, 2) NOT NULL CHECK (monto > 0),
+    id_factura      INTEGER NOT NULL,
+    CONSTRAINT pk_nota_credito PRIMARY KEY (id_nota_credito),
+    CONSTRAINT uk_nota_credito_numero UNIQUE (numero),
+    CONSTRAINT fk_nota_credito_factura FOREIGN KEY (id_factura) REFERENCES factura (id_factura)
+);
+--tabla pago
+CREATE TABLE pago (
+    id_pago     SERIAL,
+    numero_pago VARCHAR(20) NOT NULL,
+    fecha_pago  DATE NOT NULL DEFAULT CURRENT_DATE,
+    monto       NUMERIC(10, 2) NOT NULL CHECK (monto > 0),
+    referencia  VARCHAR(100),
+    id_factura    INTEGER NOT NULL,
+    codigo_metodo SMALLINT NOT NULL,
+    CONSTRAINT pk_pago PRIMARY KEY (id_pago),
+    CONSTRAINT uk_pago_numero UNIQUE (numero_pago),
+    CONSTRAINT fk_pago_factura FOREIGN KEY (id_factura) REFERENCES factura (id_factura),
+    CONSTRAINT fk_pago_metodo FOREIGN KEY (codigo_metodo) REFERENCES metodo_pago (codigo_metodo)
+);
+
+
+-- Documentación (COMMENT ON)
+
+COMMENT ON TABLE tipo_documento  IS 'Tipos de documento de identidad de los clientes (DNI, RUC).';
+COMMENT ON TABLE rol             IS 'Roles que pueden tener los empleados.';
+COMMENT ON TABLE sucursal        IS 'Sucursales de la empresa.';
+COMMENT ON TABLE categoria       IS 'Categorías del catálogo de productos y servicios.';
+COMMENT ON TABLE proveedor       IS 'Proveedores que suministran productos.';
+
+-- Datos iniciales de los catálogos
+
+INSERT INTO tipo_documento (codigo, descripcion, longitud) VALUES
+    ('DNI', 'Documento Nacional de Identidad', 8),
+    ('RUC', 'Registro Único de Contribuyentes', 11),
+    ('CE',  'Carné de Extranjería', 9);
