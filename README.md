@@ -40,3 +40,16 @@ Catálogos: `tipo_documento`, `rol`, `sucursal`, `categoria`, `proveedor`, `esta
 Entidades: `cliente`, `empleado`, `producto`.
 Movimiento: `inventario` (PK compuesta producto + sucursal), `factura`, `detalle_factura` (PK compuesta factura + producto), `pago`, `nota_credito`.
 
+## Endpoints principales
+| Método y ruta | Qué hace |
+|---|---|
+| `GET/POST /clientes`, `GET/PUT/DELETE /clientes/{documento}` | CRUD de clientes (JOIN con `tipo_documento`) |
+| `GET/POST /productos`, `GET/PUT/DELETE /productos/{codigo}` | CRUD de productos (JOIN con categoría, proveedor e inventario) |
+| `GET /productos/buscar?filtro={"organico": true}` | Búsqueda JSONB por contención (`@>`) |
+| `GET /productos/buscar?clave=ram_gb` | Búsqueda JSONB por existencia de clave (`?`) |
+| `POST /facturas`, `GET /facturas`, `GET /facturas/{id}` | Emisión (transacción) y consulta |
+| `POST /facturas/{id}/pagos` | Registra un pago y actualiza el estado de la factura |
+| `GET /reportes/ventas?monto_minimo=1000&formato=csv` | Reporte con `GROUP BY` / `HAVING`, en JSON o CSV |
+
+Las reglas de datos (`CHECK`, `UNIQUE`, `FOREIGN KEY`, `NOT NULL`) las aplica la base de datos. La API responde **409** (UNIQUE / FK) o **422** (CHECK / NOT NULL) indicando el nombre de la restricción.
+
