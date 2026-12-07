@@ -1,8 +1,27 @@
+from typing import List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 from app.db import get_conn
 
 router = APIRouter(prefix="/facturas", tags=["facturas"])
+
+ESTADO_PENDIENTE = 1
+
+
+class ItemIn(BaseModel):
+    codigo_producto: str
+    cantidad: int = Field(gt=0)
+
+
+class FacturaIn(BaseModel):
+    serie: str = "F001"
+    numero_documento: str
+    codigo_empleado: int
+    codigo_sucursal: int
+    observacion: Optional[str] = None
+    items: List[ItemIn] = Field(min_length=1)
 
 
 def leer_factura(cur, id_factura: int):
@@ -61,4 +80,50 @@ def listar(conn=Depends(get_conn)):
 @router.get("/{id_factura}")
 def obtener(id_factura: int, conn=Depends(get_conn)):
     with conn, conn.cursor() as cur:
+        return leer_factura(cur, id_factura)
+
+
+@router.post("", status_code=201)
+def emitir(f: FacturaIn, conn=Depends(get_conn)):
+    """Emite una factura en UNA transacción: cabecera + detalle con el precio vigente.
+
+    Si cualquier paso falla (cliente inexistente, producto inexistente o inactivo, CHECK...) se hace
+    ROLLBACK y no queda nada a medias (atomicidad).
+    """
+    # Un mismo producto repetido en la lista se junta en una sola línea.
+    cantidades: dict = {}
+    for item in f.items:
+        cantidades[item.codigo_producto] = cantidades.get(item.codigo_producto, 0) + item.cantidad
+
+    with conn, conn.cursor() as cur:
+        # Correlativo sin huecos ni duplicados aunque haya emisiones simultáneas.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f.serie,))
+        cur.execute("SELECT COALESCE(MAX(correlativo), 0) + 1 AS n FROM factura WHERE serie = %s", (f.serie,))
+        correlativo = cur.fetchone()["n"]
+
+        cur.execute(
+            """INSERT INTO factura (serie, correlativo, observacion, numero_documento,
+                                    codigo_empleado, codigo_sucursal, codigo_estado)
+               VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id_factura""",
+            (f.serie, correlativo, f.observacion, f.numero_documento,
+             f.codigo_empleado, f.codigo_sucursal, ESTADO_PENDIENTE),
+        )
+        id_factura = cur.fetchone()["id_factura"]
+
+        # Orden fijo por código: evita deadlocks entre dos facturas simultáneas.
+        for codigo in sorted(cantidades):
+            cantidad = cantidades[codigo]
+            cur.execute("SELECT precio_unitario, estado FROM producto WHERE codigo = %s", (codigo,))
+            producto = cur.fetchone()
+            if producto is None:
+                raise HTTPException(404, f"Producto {codigo} no existe")
+            if producto["estado"] != "Activo":
+                raise HTTPException(422, f"Producto {codigo} está inactivo")
+
+            # El precio queda congelado en la factura (precio_aplicado).
+            cur.execute(
+                """INSERT INTO detalle_factura (id_factura, codigo_producto, cantidad, precio_aplicado)
+                   VALUES (%s, %s, %s, %s)""",
+                (id_factura, codigo, cantidad, producto["precio_unitario"]),
+            )
         return leer_factura(cur, id_factura)
