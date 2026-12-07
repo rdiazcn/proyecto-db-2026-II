@@ -53,3 +53,13 @@ Movimiento: `inventario` (PK compuesta producto + sucursal), `factura`, `detalle
 
 Las reglas de datos (`CHECK`, `UNIQUE`, `FOREIGN KEY`, `NOT NULL`) las aplica la base de datos. La API responde **409** (UNIQUE / FK) o **422** (CHECK / NOT NULL) indicando el nombre de la restricción.
 
+## Transacción de emisión de factura (ACID)
+`POST /facturas` ejecuta en una sola transacción: calcula el correlativo (con `pg_advisory_xact_lock` para que no se repita), inserta la cabecera, y por cada producto descuenta el inventario con un `UPDATE ... WHERE cantidad_disponible >= cantidad` y guarda el detalle con el precio vigente (`precio_aplicado`). Si algo falla (stock insuficiente, cliente inexistente, producto inactivo), se hace `ROLLBACK` y no queda nada a medias.
+
+## Módulo híbrido (relacional + JSONB)
+- **Tabla afectada:** `producto`, con la columna `especificaciones JSONB` y el índice `idx_producto_especificaciones` (GIN).
+- **Por qué:** cada categoría de producto tiene atributos distintos (laptop: RAM y procesador; quinua: peso y origen). Con columnas fijas habría muchas en NULL, y un modelo EAV exigiría varios JOIN por consulta. JSONB guarda esos atributos en la misma fila y se consulta con `@>`, `?` y `->>`.
+- **Qué se queda relacional:** cliente, factura, detalle, pago e inventario. Son datos de estructura fija que necesitan claves foráneas, `CHECK` y consistencia transaccional.
+
+## Reporte de ventas
+Ventas por producto y categoría: une `detalle_factura`, `factura`, `producto` y `categoria`, agrupa con `GROUP BY` y filtra grupos con `HAVING SUM(cantidad * precio_aplicado) >= monto_minimo`. Excluye facturas anuladas. Con `formato=csv` descarga `reporte_ventas.csv` (UTF-8 con BOM, abre bien en Excel).
