@@ -53,7 +53,7 @@ def ventas(
 ):
     """Ventas por producto y categoría. HAVING deja solo los que suman al menos monto_minimo.
 
-    formato=csv descarga el reporte como archivo.
+    formato=csv descarga el reporte como archivo (UTF-8 con BOM para que Excel respete las tildes).
     """
     filas = consultar_ventas(conn, desde, hasta, monto_minimo)
     if formato == "json":
@@ -66,7 +66,7 @@ def ventas(
         escritor.writerow([f["categoria"], f["codigo_producto"], f["producto"],
                            f["facturas"], f["unidades"], f["monto_total"]])
     return Response(
-        content=salida.getvalue(),
+        content="\ufeff" + salida.getvalue(),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="reporte_ventas.csv"'},
     )
