@@ -9,6 +9,9 @@ from app.db import get_conn
 router = APIRouter(prefix="/facturas", tags=["facturas"])
 
 ESTADO_PENDIENTE = 1
+ESTADO_PAGADA = 2
+ESTADO_ANULADA = 3
+ESTADO_PARCIAL = 5
 
 
 class ItemIn(BaseModel):
@@ -147,15 +150,17 @@ def emitir(f: FacturaIn, conn=Depends(get_conn)):
 
 @router.post("/{id_factura}/pagos", status_code=201)
 def pagar(id_factura: int, pago: PagoIn, conn=Depends(get_conn)):
-    """Registra un pago sobre una factura sin pasarse del saldo pendiente.
+    """Registra un pago y actualiza el estado de la factura (Pagada / Parcialmente pagada).
 
     FOR UPDATE bloquea la factura: dos pagos simultáneos se hacen en fila y no se pasan del saldo.
     """
     with conn, conn.cursor() as cur:
-        cur.execute("SELECT id_factura FROM factura WHERE id_factura = %s FOR UPDATE", (id_factura,))
+        cur.execute("SELECT codigo_estado FROM factura WHERE id_factura = %s FOR UPDATE", (id_factura,))
         fila = cur.fetchone()
         if fila is None:
             raise HTTPException(404, "Factura no encontrada")
+        if fila["codigo_estado"] == ESTADO_ANULADA:
+            raise HTTPException(409, "No se puede pagar una factura anulada")
 
         actual = leer_factura(cur, id_factura)
         if pago.monto > actual["saldo"]:
@@ -174,6 +179,8 @@ def pagar(id_factura: int, pago: PagoIn, conn=Depends(get_conn)):
             (numero_pago, pago.monto, pago.referencia, id_factura, pago.codigo_metodo),
         )
 
+        nuevo_estado = ESTADO_PAGADA if pago.monto == actual["saldo"] else ESTADO_PARCIAL
+        cur.execute("UPDATE factura SET codigo_estado = %s WHERE id_factura = %s", (nuevo_estado, id_factura))
         resultado = leer_factura(cur, id_factura)
         resultado["numero_pago"] = numero_pago
         return resultado
