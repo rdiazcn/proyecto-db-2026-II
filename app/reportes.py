@@ -1,3 +1,6 @@
+from datetime import date
+from typing import Optional
+
 from fastapi import APIRouter, Depends
 
 from app.db import get_conn
@@ -19,18 +22,20 @@ SQL_VENTAS = """
     JOIN producto  p ON p.codigo           = d.codigo_producto
     JOIN categoria c ON c.codigo_categoria = p.codigo_categoria
     WHERE f.codigo_estado <> %(anulada)s
+      AND (%(desde)s::date IS NULL OR f.fecha_emision >= %(desde)s)
+      AND (%(hasta)s::date IS NULL OR f.fecha_emision <= %(hasta)s)
     GROUP BY c.nombre, p.codigo, p.descripcion
     ORDER BY monto_total DESC, p.codigo
 """
 
 
-def consultar_ventas(conn):
+def consultar_ventas(conn, desde, hasta):
     with conn, conn.cursor() as cur:
-        cur.execute(SQL_VENTAS, {"anulada": ESTADO_ANULADA})
+        cur.execute(SQL_VENTAS, {"anulada": ESTADO_ANULADA, "desde": desde, "hasta": hasta})
         return cur.fetchall()
 
 
 @router.get("/ventas")
-def ventas(conn=Depends(get_conn)):
-    """Ventas por producto y categoría (sin contar facturas anuladas)."""
-    return consultar_ventas(conn)
+def ventas(desde: Optional[date] = None, hasta: Optional[date] = None, conn=Depends(get_conn)):
+    """Ventas por producto y categoría, opcionalmente entre dos fechas de emisión."""
+    return consultar_ventas(conn, desde, hasta)
