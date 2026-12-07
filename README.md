@@ -22,3 +22,21 @@ docker compose up --build
 docker compose down -v && docker compose up --build
 ```
 
+## Estructura
+```
+db/01_ddl.sql        Esquema: 15 tablas, PK, FK, UNIQUE, CHECK, índice GIN
+db/02_dml.sql        Datos de ejemplo (INSERT) y ejemplos de UPDATE
+app/main.py          Aplicación FastAPI y registro de rutas
+app/db.py            Conexión a PostgreSQL (una por petición)
+app/errores.py       Traduce errores de PostgreSQL (UNIQUE/CHECK/FK/NOT NULL) a HTTP
+app/clientes.py      CRUD de clientes
+app/productos.py     CRUD de productos y búsqueda por especificaciones (JSONB)
+app/facturas.py      Emisión de facturas (transacción) y pagos
+app/reportes.py      Reporte de ventas (GROUP BY / HAVING) y exportación CSV
+```
+
+## Tablas (15)
+Catálogos: `tipo_documento`, `rol`, `sucursal`, `categoria`, `proveedor`, `estado_factura`, `metodo_pago`.
+Entidades: `cliente`, `empleado`, `producto`.
+Movimiento: `inventario` (PK compuesta producto + sucursal), `factura`, `detalle_factura` (PK compuesta factura + producto), `pago`, `nota_credito`.
+
