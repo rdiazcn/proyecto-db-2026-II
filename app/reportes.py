@@ -1,8 +1,11 @@
+import csv
+import io
 from datetime import date
 from decimal import Decimal
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 
 from app.db import get_conn
 
@@ -45,7 +48,25 @@ def ventas(
     desde: Optional[date] = None,
     hasta: Optional[date] = None,
     monto_minimo: Decimal = Decimal("0"),
+    formato: str = Query("json", pattern="^(json|csv)$"),
     conn=Depends(get_conn),
 ):
-    """Ventas por producto y categoría. HAVING deja solo los que suman al menos monto_minimo."""
-    return consultar_ventas(conn, desde, hasta, monto_minimo)
+    """Ventas por producto y categoría. HAVING deja solo los que suman al menos monto_minimo.
+
+    formato=csv descarga el reporte como archivo.
+    """
+    filas = consultar_ventas(conn, desde, hasta, monto_minimo)
+    if formato == "json":
+        return filas
+
+    salida = io.StringIO()
+    escritor = csv.writer(salida)
+    escritor.writerow(["categoria", "codigo_producto", "producto", "facturas", "unidades", "monto_total"])
+    for f in filas:
+        escritor.writerow([f["categoria"], f["codigo_producto"], f["producto"],
+                           f["facturas"], f["unidades"], f["monto_total"]])
+    return Response(
+        content=salida.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="reporte_ventas.csv"'},
+    )
