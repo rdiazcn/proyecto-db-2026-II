@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 from typing import Optional
 
@@ -53,6 +54,30 @@ def listar(categoria: Optional[int] = None, conn=Depends(get_conn)):
             SELECT_PRODUCTO + " WHERE (%s::int IS NULL OR p.codigo_categoria = %s)"
             + GROUP_PRODUCTO + " ORDER BY p.codigo",
             (categoria, categoria),
+        )
+        return cur.fetchall()
+
+
+@router.get("/buscar")
+def buscar(filtro: Optional[str] = None, clave: Optional[str] = None, conn=Depends(get_conn)):
+    """Búsqueda en el módulo híbrido.
+
+    filtro: JSON de contención, ej. {"organico": true}  ->  especificaciones @> filtro (usa el índice GIN)
+    clave:  existencia de una clave, ej. ram_gb        ->  especificaciones ? clave
+    """
+    try:
+        filtro_json = json.loads(filtro) if filtro else None
+    except json.JSONDecodeError:
+        raise HTTPException(422, "filtro debe ser JSON válido, ej. {\"ram_gb\": 8}")
+    with conn, conn.cursor() as cur:
+        cur.execute(
+            SELECT_PRODUCTO
+            + " WHERE (%s::jsonb IS NULL OR p.especificaciones @> %s::jsonb)"
+            + "   AND (%s::text IS NULL OR p.especificaciones ? %s)"
+            + GROUP_PRODUCTO + " ORDER BY p.codigo",
+            (json.dumps(filtro_json) if filtro_json is not None else None,
+             json.dumps(filtro_json) if filtro_json is not None else None,
+             clave, clave),
         )
         return cur.fetchall()
 
