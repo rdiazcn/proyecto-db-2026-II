@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -13,6 +14,12 @@ ESTADO_PENDIENTE = 1
 class ItemIn(BaseModel):
     codigo_producto: str
     cantidad: int = Field(gt=0)
+
+
+class PagoIn(BaseModel):
+    monto: Decimal = Field(gt=0)
+    codigo_metodo: int
+    referencia: Optional[str] = None
 
 
 class FacturaIn(BaseModel):
@@ -136,3 +143,37 @@ def emitir(f: FacturaIn, conn=Depends(get_conn)):
                 (id_factura, codigo, cantidad, producto["precio_unitario"]),
             )
         return leer_factura(cur, id_factura)
+
+
+@router.post("/{id_factura}/pagos", status_code=201)
+def pagar(id_factura: int, pago: PagoIn, conn=Depends(get_conn)):
+    """Registra un pago sobre una factura sin pasarse del saldo pendiente.
+
+    FOR UPDATE bloquea la factura: dos pagos simultáneos se hacen en fila y no se pasan del saldo.
+    """
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT id_factura FROM factura WHERE id_factura = %s FOR UPDATE", (id_factura,))
+        fila = cur.fetchone()
+        if fila is None:
+            raise HTTPException(404, "Factura no encontrada")
+
+        actual = leer_factura(cur, id_factura)
+        if pago.monto > actual["saldo"]:
+            raise HTTPException(409, f"El pago excede el saldo pendiente ({actual['saldo']})")
+
+        # numero_pago correlativo (PAG-0001, PAG-0002...) protegido con un lock.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext('pago'))")
+        cur.execute(
+            """SELECT 'PAG-' || LPAD((COALESCE(MAX(SUBSTRING(numero_pago FROM 5)::int), 0) + 1)::text, 4, '0') AS numero
+               FROM pago WHERE numero_pago ~ '^PAG-[0-9]+$'"""
+        )
+        numero_pago = cur.fetchone()["numero"]
+        cur.execute(
+            """INSERT INTO pago (numero_pago, monto, referencia, id_factura, codigo_metodo)
+               VALUES (%s, %s, %s, %s, %s)""",
+            (numero_pago, pago.monto, pago.referencia, id_factura, pago.codigo_metodo),
+        )
+
+        resultado = leer_factura(cur, id_factura)
+        resultado["numero_pago"] = numero_pago
+        return resultado
