@@ -171,3 +171,10 @@ WHERE  id_pago = 1;
 UPDATE nota_credito
 SET    motivo = 'Devolución parcial de un mouse inalámbrico con defecto de fábrica'
 WHERE  id_nota_credito = 1;
+
+-- producto: especificaciones técnicas (módulo híbrido JSONB; cada tipo de producto tiene atributos distintos)
+UPDATE producto SET especificaciones = '{"ram_gb": 8, "almacenamiento": "256GB SSD", "pantalla_pulgadas": 14, "procesador": "Intel Core i5"}' WHERE codigo = 'PROD-001';
+UPDATE producto SET especificaciones = '{"conexion": "USB inalámbrico", "dpi": 1600, "color": "negro"}' WHERE codigo = 'PROD-002';
+UPDATE producto SET especificaciones = '{"piezas": 5, "material": "aluminio antiadherente", "apto_horno": false}' WHERE codigo = 'PROD-003';
+UPDATE producto SET especificaciones = '{"material": "malla", "altura_regulable": true, "peso_max_kg": 120}' WHERE codigo = 'PROD-004';
+UPDATE producto SET especificaciones = '{"peso_kg": 1, "organico": true, "origen": "Puno"}' WHERE codigo = 'PROD-005';
