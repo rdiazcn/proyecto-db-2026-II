@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from typing import Optional
 
 from fastapi import APIRouter, Depends
@@ -9,7 +10,7 @@ router = APIRouter(prefix="/reportes", tags=["reportes"])
 
 ESTADO_ANULADA = 3
 
-# 4 tablas (detalle_factura, factura, producto, categoria) + GROUP BY
+# 4 tablas (detalle_factura, factura, producto, categoria) + GROUP BY + HAVING
 SQL_VENTAS = """
     SELECT c.nombre                                  AS categoria,
            p.codigo                                  AS codigo_producto,
@@ -25,17 +26,26 @@ SQL_VENTAS = """
       AND (%(desde)s::date IS NULL OR f.fecha_emision >= %(desde)s)
       AND (%(hasta)s::date IS NULL OR f.fecha_emision <= %(hasta)s)
     GROUP BY c.nombre, p.codigo, p.descripcion
+    HAVING SUM(d.cantidad * d.precio_aplicado) >= %(monto_minimo)s
     ORDER BY monto_total DESC, p.codigo
 """
 
 
-def consultar_ventas(conn, desde, hasta):
+def consultar_ventas(conn, desde, hasta, monto_minimo):
     with conn, conn.cursor() as cur:
-        cur.execute(SQL_VENTAS, {"anulada": ESTADO_ANULADA, "desde": desde, "hasta": hasta})
+        cur.execute(
+            SQL_VENTAS,
+            {"anulada": ESTADO_ANULADA, "desde": desde, "hasta": hasta, "monto_minimo": monto_minimo},
+        )
         return cur.fetchall()
 
 
 @router.get("/ventas")
-def ventas(desde: Optional[date] = None, hasta: Optional[date] = None, conn=Depends(get_conn)):
-    """Ventas por producto y categoría, opcionalmente entre dos fechas de emisión."""
-    return consultar_ventas(conn, desde, hasta)
+def ventas(
+    desde: Optional[date] = None,
+    hasta: Optional[date] = None,
+    monto_minimo: Decimal = Decimal("0"),
+    conn=Depends(get_conn),
+):
+    """Ventas por producto y categoría. HAVING deja solo los que suman al menos monto_minimo."""
+    return consultar_ventas(conn, desde, hasta, monto_minimo)
