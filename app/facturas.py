@@ -85,9 +85,9 @@ def obtener(id_factura: int, conn=Depends(get_conn)):
 
 @router.post("", status_code=201)
 def emitir(f: FacturaIn, conn=Depends(get_conn)):
-    """Emite una factura en UNA transacción: cabecera + detalle con el precio vigente.
+    """Emite una factura en UNA transacción: cabecera + detalle + descuento de inventario.
 
-    Si cualquier paso falla (cliente inexistente, producto inexistente o inactivo, CHECK...) se hace
+    Si cualquier paso falla (stock insuficiente, cliente inexistente, CHECK...) se hace
     ROLLBACK y no queda nada a medias (atomicidad).
     """
     # Un mismo producto repetido en la lista se junta en una sola línea.
@@ -119,6 +119,15 @@ def emitir(f: FacturaIn, conn=Depends(get_conn)):
                 raise HTTPException(404, f"Producto {codigo} no existe")
             if producto["estado"] != "Activo":
                 raise HTTPException(422, f"Producto {codigo} está inactivo")
+
+            # El UPDATE condicionado es atómico: descuenta solo si alcanza el stock.
+            cur.execute(
+                """UPDATE inventario SET cantidad_disponible = cantidad_disponible - %s
+                   WHERE codigo_producto = %s AND codigo_sucursal = %s AND cantidad_disponible >= %s""",
+                (cantidad, codigo, f.codigo_sucursal, cantidad),
+            )
+            if cur.rowcount == 0:
+                raise HTTPException(409, f"Stock insuficiente de {codigo} en la sucursal {f.codigo_sucursal}")
 
             # El precio queda congelado en la factura (precio_aplicado).
             cur.execute(
