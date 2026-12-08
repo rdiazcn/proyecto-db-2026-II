@@ -5,6 +5,7 @@ Proyecto final de Bases de Datos (UCSP, 2026-II). API en **FastAPI** sobre **Pos
 ## Estudiantes
 1. Rodrigo Farid Diaz Cucalon
 2. Alejandro Alfredo Salazar Guillén
+3. Rony Oscar Choquecondo Luque
 
 ## Cómo ejecutarlo
 Requisitos: Docker y Docker Compose.
@@ -33,6 +34,8 @@ app/clientes.py      CRUD de clientes
 app/productos.py     CRUD de productos y búsqueda por especificaciones (JSONB)
 app/facturas.py      Emisión de facturas (transacción) y pagos
 app/reportes.py      Reporte de ventas (GROUP BY / HAVING) y exportación CSV
+docs/indices.md      Índices y comparación con EXPLAIN ANALYZE
+docs/explain_indices.sql  Script que reproduce la comparación (no modifica la base)
 ```
 
 ## Tablas (15)
@@ -63,3 +66,6 @@ Las reglas de datos (`CHECK`, `UNIQUE`, `FOREIGN KEY`, `NOT NULL`) las aplica la
 
 ## Reporte de ventas
 Ventas por producto y categoría: une `detalle_factura`, `factura`, `producto` y `categoria`, agrupa con `GROUP BY` y filtra grupos con `HAVING SUM(cantidad * precio_aplicado) >= monto_minimo`. Excluye facturas anuladas. Con `formato=csv` descarga `reporte_ventas.csv` (UTF-8 con BOM, abre bien en Excel).
+
+## Índices y EXPLAIN
+Ver [docs/indices.md](docs/indices.md): índices B-tree en `factura` (cliente y fecha) y GIN en `producto.especificaciones`, con la comparación `EXPLAIN ANALYZE` antes y después.
