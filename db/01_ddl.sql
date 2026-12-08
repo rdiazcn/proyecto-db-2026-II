@@ -205,6 +205,9 @@ CREATE TABLE pago (
 );
 
 
+-- Índices B-tree: PostgreSQL no indexa automáticamente las columnas de clave foránea
+CREATE INDEX idx_factura_cliente ON factura (numero_documento);  -- facturas de un cliente
+
 -- Documentación (COMMENT ON)
 
 COMMENT ON TABLE tipo_documento  IS 'Tipos de documento de identidad de los clientes (DNI, RUC).';
