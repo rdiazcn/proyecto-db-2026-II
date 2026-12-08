@@ -25,5 +25,26 @@ SELECT 'X' || LPAD(g::text, 6, '0'), 1 + g % 5, 'Producto de carga ' || g, 'Bien
        || CASE WHEN g % 1000 = 0 THEN '{"edicion_limitada": true}'::jsonb ELSE '{}'::jsonb END
 FROM generate_series(1, 30000) g;
 
+-- 2) Partimos SIN los índices para ver el "antes"
+DROP INDEX idx_factura_cliente;
+DROP INDEX idx_factura_fecha;
+DROP INDEX idx_producto_especificaciones;
+ANALYZE;
+
+\echo
+\echo '=== A) Facturas de un cliente — ANTES (sin índice) ==='
+EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY ON)
+SELECT * FROM factura WHERE numero_documento = '90000042';
+
+\echo
+\echo '=== B) Facturas de una semana — ANTES (sin índice) ==='
+EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY ON)
+SELECT id_factura, fecha_emision FROM factura WHERE fecha_emision BETWEEN '2026-03-01' AND '2026-03-07';
+
+\echo
+\echo '=== C) Productos con especificación JSONB — ANTES (sin GIN) ==='
+EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY ON)
+SELECT codigo, descripcion FROM producto WHERE especificaciones @> '{"edicion_limitada": true}';
+
 -- Se deshace todo: la base queda exactamente como estaba
 ROLLBACK;
