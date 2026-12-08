@@ -207,6 +207,7 @@ CREATE TABLE pago (
 
 -- Índices B-tree: PostgreSQL no indexa automáticamente las columnas de clave foránea
 CREATE INDEX idx_factura_cliente ON factura (numero_documento);  -- facturas de un cliente
+CREATE INDEX idx_factura_fecha   ON factura (fecha_emision);     -- reportes por rango de fechas
 
 -- Documentación (COMMENT ON)
 
