@@ -46,5 +46,26 @@ SELECT id_factura, fecha_emision FROM factura WHERE fecha_emision BETWEEN '2026-
 EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY ON)
 SELECT codigo, descripcion FROM producto WHERE especificaciones @> '{"edicion_limitada": true}';
 
--- Se deshace todo: la base queda exactamente como estaba
+-- 3) Creamos los índices
+CREATE INDEX idx_factura_cliente ON factura (numero_documento);
+CREATE INDEX idx_factura_fecha   ON factura (fecha_emision);
+CREATE INDEX idx_producto_especificaciones ON producto USING GIN (especificaciones);
+ANALYZE;
+
+\echo
+\echo '=== A) Facturas de un cliente — DESPUÉS (idx_factura_cliente) ==='
+EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY ON)
+SELECT * FROM factura WHERE numero_documento = '90000042';
+
+\echo
+\echo '=== B) Facturas de una semana — DESPUÉS (idx_factura_fecha) ==='
+EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY ON)
+SELECT id_factura, fecha_emision FROM factura WHERE fecha_emision BETWEEN '2026-03-01' AND '2026-03-07';
+
+\echo
+\echo '=== C) Productos con especificación JSONB — DESPUÉS (GIN) ==='
+EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY ON)
+SELECT codigo, descripcion FROM producto WHERE especificaciones @> '{"edicion_limitada": true}';
+
+-- 4) Se deshace todo: la base queda exactamente como estaba
 ROLLBACK;
